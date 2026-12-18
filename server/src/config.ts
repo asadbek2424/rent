@@ -17,6 +17,8 @@ export interface Settings {
   invoiceTtlMinutes: number;
   lateMinutes: number;
   uniqueAmountMax: number;
+  /** Kunlik statistika uchun vaqt mintaqasi (Toshkent = +300) */
+  tzOffsetMinutes: number;
   minAmount: number;
   maxAmount: number;
 }
@@ -44,6 +46,7 @@ export function loadSettings(): Settings {
     invoiceTtlMinutes: Number(env("INVOICE_TTL_MINUTES", "30")),
     lateMinutes: Number(env("LATE_MINUTES", "120")),
     uniqueAmountMax: Number(env("UNIQUE_AMOUNT_MAX", "99")),
+    tzOffsetMinutes: Number(env("TZ_OFFSET_MINUTES", "300")),
     minAmount: 1_000,
     maxAmount: 50_000_000,
   };

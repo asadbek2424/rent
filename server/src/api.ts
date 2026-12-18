@@ -273,6 +273,17 @@ export async function createApi(core: Core, userbots: UserbotManager, notifier: 
     return rows.map(noticeView);
   });
 
+  app.get<{ Querystring: { days?: string } }>("/api/stats", async (req) => {
+    const shop = myShop(req, false);
+    const days = Math.min(90, Math.max(7, Number(req.query.days ?? 14) || 14));
+    return core.stats(shop.id, days);
+  });
+
+  app.get("/api/customers", async (req) => {
+    const shop = myShop(req, false);
+    return core.customers(shop.id);
+  });
+
   app.post<{ Params: { id: string } }>("/api/notices/:id/accept", async (req) => {
     const shop = myShop(req, false);
     const notice = core.getNotice(Number(req.params.id));

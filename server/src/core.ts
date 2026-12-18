@@ -289,6 +289,76 @@ export class Core {
     return r.p;
   }
 
+  // ------------------------------------------------------------ statistika
+
+  /** Mahalliy kun boshi (ms, UTC). Toshkent: offset = +300 daqiqa. */
+  dayStart(ms: number): number {
+    const off = settings().tzOffsetMinutes * MIN;
+    return Math.floor((ms + off) / DAY) * DAY - off;
+  }
+
+  stats(shopId: number, days = 14, now = this.now()) {
+    const today0 = this.dayStart(now);
+    const from = today0 - (days - 1) * DAY;
+    const off = settings().tzOffsetMinutes * MIN;
+
+    const total = this.db.prepare(
+      `SELECT COALESCE(SUM(paid_amount),0) AS sum, COUNT(*) AS cnt FROM invoices
+       WHERE shop_id = ? AND kind = 'order' AND status = 'paid'`,
+    ).get(shopId) as { sum: number; cnt: number };
+
+    const rows = this.db.prepare(
+      `SELECT CAST((paid_at + ?) / ${DAY} AS INTEGER) AS d, SUM(paid_amount) AS sum, COUNT(*) AS cnt
+       FROM invoices WHERE shop_id = ? AND kind = 'order' AND status = 'paid' AND paid_at >= ?
+       GROUP BY d`,
+    ).all(off, shopId, from - DAY) as { d: number; sum: number; cnt: number }[];
+    const byDay = new Map(rows.map((r) => [r.d, r]));
+    const dayIndex = (ms: number) => Math.floor((ms + off) / DAY);
+
+    const daily = Array.from({ length: days }, (_, i) => {
+      const start = from + i * DAY;
+      const r = byDay.get(dayIndex(start));
+      return { day: new Date(start + off).toISOString().slice(0, 10), sum: r?.sum ?? 0, count: r?.cnt ?? 0 };
+    });
+    const yesterday = byDay.get(dayIndex(today0 - DAY));
+
+    const pending = (this.db.prepare(
+      "SELECT COUNT(*) AS c FROM invoices WHERE shop_id = ? AND kind = 'order' AND status = 'unpaid' AND expires_at > ?",
+    ).get(shopId, now) as { c: number }).c;
+
+    const problems = (this.db.prepare(
+      `SELECT COUNT(*) AS c FROM payment_notices WHERE shop_id = ? AND created_at >= ?
+       AND result IN ('ambiguous','pending_admin','late','already_paid','unmatched','no_card')`,
+    ).get(shopId, today0) as { c: number }).c;
+
+    const openProblems = (this.db.prepare(
+      `SELECT COUNT(*) AS c FROM payment_notices WHERE shop_id = ? AND created_at >= ?
+       AND result IN ('ambiguous','pending_admin','late','already_paid')`,
+    ).get(shopId, now - 7 * DAY) as { c: number }).c;
+
+    const todayRow = daily[daily.length - 1];
+    return {
+      totalPaid: total.sum,
+      totalCount: total.cnt,
+      today: { sum: todayRow.sum, paid: todayRow.count, pending, problems },
+      yesterdaySum: yesterday?.sum ?? 0,
+      daily,
+      extraProfit: this.extraProfit(shopId),
+      openProblems,
+    };
+  }
+
+  customers(shopId: number) {
+    return this.db.prepare(
+      `SELECT customer_tg_id AS tgId, MAX(customer_name) AS name,
+         SUM(CASE WHEN status = 'paid' THEN 1 ELSE 0 END) AS paidCount,
+         COALESCE(SUM(CASE WHEN status = 'paid' THEN paid_amount END), 0) AS paidSum,
+         COUNT(*) AS invoiceCount, MAX(created_at) AS lastAt
+       FROM invoices WHERE shop_id = ? AND kind = 'order' AND customer_tg_id IS NOT NULL
+       GROUP BY customer_tg_id ORDER BY paidSum DESC, lastAt DESC LIMIT 200`,
+    ).all(shopId) as { tgId: number; name: string; paidCount: number; paidSum: number; invoiceCount: number; lastAt: number }[];
+  }
+
   /** Obunasi 3 yoki 1 kunda tugaydigan, bugun ogohlantirilmagan do'konlar */
   shopsToWarn(now = this.now()): Shop[] {
     return (this.db.prepare(

@@ -13,6 +13,9 @@ declare global {
         showConfirm(msg: string, cb: (ok: boolean) => void): void;
         HapticFeedback?: { notificationOccurred(t: "success" | "error" | "warning"): void };
         colorScheme: "light" | "dark";
+        BackButton?: { show(): void; hide(): void; onClick(cb: () => void): void; offClick(cb: () => void): void };
+        setHeaderColor?(color: string): void;
+        setBackgroundColor?(color: string): void;
       };
     };
   }
@@ -62,6 +65,33 @@ export interface NoticeV {
 export const fmtSum = (v: number | string) =>
   Math.trunc(Number(v)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ");
 export const fmtCard = (n: string) => n.replace(/(\d{4})(?=\d)/g, "$1 ");
-export const fmtDate = (ms: number) =>
-  new Date(ms).toLocaleString("uz-UZ", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-export const fmtDay = (ms: number) => new Date(ms).toLocaleDateString("uz-UZ");
+const MON = ["yan", "fev", "mar", "apr", "may", "iyn", "iyl", "avg", "sen", "okt", "noy", "dek"];
+const pad = (n: number) => String(n).padStart(2, "0");
+/** "18 dek, 14:38" — joriy yil bo'lmasa yil ham qo'shiladi */
+export const fmtDate = (ms: number) => {
+  const d = new Date(ms);
+  const y = d.getFullYear() !== new Date().getFullYear() ? ` ${d.getFullYear()}` : "";
+  return `${d.getDate()} ${MON[d.getMonth()]}${y}, ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+/** "18 dek 2026" */
+export const fmtDay = (ms: number) => {
+  const d = new Date(ms);
+  return `${d.getDate()} ${MON[d.getMonth()]} ${d.getFullYear()}`;
+};
+
+export interface Stats {
+  totalPaid: number;
+  totalCount: number;
+  today: { sum: number; paid: number; pending: number; problems: number };
+  yesterdaySum: number;
+  daily: { day: string; sum: number; count: number }[];
+  extraProfit: number;
+  openProblems: number;
+}
+export interface Customer { tgId: number; name: string; paidCount: number; paidSum: number; invoiceCount: number; lastAt: number }
+
+export const fmtShort = (v: number) => {
+  if (v >= 1_000_000) return (v / 1_000_000).toFixed(v >= 10_000_000 ? 0 : 1).replace(".0", "") + " mln";
+  if (v >= 10_000) return Math.round(v / 1000) + " ming";
+  return fmtSum(v);
+};

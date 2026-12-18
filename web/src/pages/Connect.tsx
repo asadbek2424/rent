@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Check, Smartphone, X } from "lucide-react";
 import { api, type Me } from "../api";
 import { Err, useAction } from "../ui";
 
@@ -12,6 +13,7 @@ export function Connect({ me, onDone, onCancel }: { me: Me; onDone: () => void; 
   const [pw, setPw] = useState("");
   const [bots, setBots] = useState<string[]>([]);
   const { busy, error, run } = useAction();
+  const bankBots = me.config.bankBots.map((b) => "@" + b).join(" yoki ");
 
   const sendCode = () => run(async () => {
     await api("/api/userbot/send-code", { body: { phone } });
@@ -34,22 +36,25 @@ export function Connect({ me, onDone, onCancel }: { me: Me; onDone: () => void; 
   };
 
   return (
-    <div className="card">
-      <div className="row">
-        <b>Akkauntni ulash</b>
-        {step !== "done" && <button className="ghost" onClick={cancel}>Bekor</button>}
+    <div className="glass panel">
+      <div className="item" style={{ paddingTop: 0 }}>
+        <span className="item-ic"><Smartphone size={20} /></span>
+        <div className="item-main">
+          <div className="item-title">Akkauntni ulash</div>
+          <div className="item-sub">{step === "done" ? "Tayyor" : step === "phone" ? "1 / 2 — telefon" : "2 / 2 — tasdiqlash"}</div>
+        </div>
+        {step !== "done" && <button className="icon-btn sm" onClick={cancel} aria-label="Bekor qilish"><X size={18} /></button>}
       </div>
 
       {step === "phone" && (
         <>
-          <p className="hint">
-            {me.config.bankBots.map((b) => "@" + b).join(" yoki ")} ulangan Telegram akkauntning raqamini kiriting.
-            Telegram shu akkauntga kod yuboradi.
-          </p>
-          <label>Telefon raqami</label>
-          <input inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel" />
+          <p className="hint">{bankBots} ulangan Telegram akkauntning raqamini kiriting. Telegram shu akkauntga kod yuboradi.</p>
+          <div className="field">
+            <label htmlFor="ph">Telefon raqami</label>
+            <input id="ph" className="input mono" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel" />
+          </div>
           <Err msg={error} />
-          <button className="full" disabled={busy || phone.replace(/\D/g, "").length < 9} onClick={sendCode}>
+          <button className="btn primary block mt" disabled={busy || phone.replace(/\D/g, "").length < 9} onClick={sendCode}>
             {busy ? "Yuborilmoqda…" : "Kod olish"}
           </button>
         </>
@@ -57,11 +62,14 @@ export function Connect({ me, onDone, onCancel }: { me: Me; onDone: () => void; 
 
       {step === "code" && (
         <>
-          <p className="hint">Kod Telegram ilovasiga «Telegram» nomli chatga keldi. Kodni hech kimga yubormang — faqat shu yerga yozing.</p>
-          <label>Kod</label>
-          <input inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} maxLength={8} />
+          <p className="hint">Kod Telegram ilovasidagi «Telegram» chatiga keldi. Kodni hech kimga yubormang — faqat shu yerga yozing.</p>
+          <div className="field">
+            <label htmlFor="cd">Kod</label>
+            <input id="cd" className="input mono" inputMode="numeric" autoComplete="one-time-code" value={code}
+              onChange={(e) => setCode(e.target.value)} maxLength={8} style={{ fontSize: 24, letterSpacing: "0.3em", textAlign: "center" }} />
+          </div>
           <Err msg={error} />
-          <button className="full" disabled={busy || code.replace(/\D/g, "").length < 5} onClick={sendSignIn}>
+          <button className="btn primary block mt" disabled={busy || code.replace(/\D/g, "").length < 5} onClick={sendSignIn}>
             {busy ? "Tekshirilmoqda…" : "Tasdiqlash"}
           </button>
         </>
@@ -70,10 +78,12 @@ export function Connect({ me, onDone, onCancel }: { me: Me; onDone: () => void; 
       {step === "password" && (
         <>
           <p className="hint">Akkauntda ikki bosqichli himoya yoqilgan. Bulutli parolni kiriting — u saqlanmaydi.</p>
-          <label>Bulutli parol</label>
-          <input type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" />
+          <div className="field">
+            <label htmlFor="pw">Bulutli parol</label>
+            <input id="pw" className="input" type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" />
+          </div>
           <Err msg={error} />
-          <button className="full" disabled={busy || !pw} onClick={sendPassword}>
+          <button className="btn primary block mt" disabled={busy || !pw} onClick={sendPassword}>
             {busy ? "Tekshirilmoqda…" : "Kirish"}
           </button>
         </>
@@ -81,9 +91,9 @@ export function Connect({ me, onDone, onCancel }: { me: Me; onDone: () => void; 
 
       {step === "done" && (
         <>
-          <p className="ok"><b>✓ Ulandi.</b> Topilgan bank botlari: {bots.map((b) => "@" + b).join(", ")}</p>
-          <p className="hint">Endi shu botlardan keladigan kirim xabarlari avtomatik o'qiladi.</p>
-          <button className="full" onClick={onDone}>Tayyor</button>
+          <div className="okmsg"><Check size={16} style={{ verticalAlign: -3 }} /> Ulandi. Topilgan bank botlari: {bots.map((b) => "@" + b).join(", ")}</div>
+          <p className="hint m0">Endi shu botlardan keladigan kirim xabarlari avtomatik o'qiladi.</p>
+          <button className="btn primary block mt" onClick={onDone}>Tayyor</button>
         </>
       )}
     </div>

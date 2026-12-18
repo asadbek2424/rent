@@ -1,11 +1,14 @@
 import { useEffect, useState } from "react";
+import { Check, TriangleAlert } from "lucide-react";
 import { api, fmtCard, fmtSum, tg, type InvoiceV } from "../api";
-import { CopyField, Err } from "../ui";
+import { BrandMark, CopyField, Err } from "../ui";
+import { useTheme } from "../App";
 
 interface PayData { shopTitle: string; invoice: InvoiceV; card: { number: string; holder: string } | null }
 
 /** Mijoz sahifasi: noyob summa, karta, taymer, to'lov holati */
 export function Pay({ param }: { param: string }) {
+  useTheme();
   const [data, setData] = useState<PayData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now());
@@ -14,7 +17,6 @@ export function Pay({ param }: { param: string }) {
     api<PayData>("/api/pay", { body: { param } }).then(setData).catch((e) => setError(e.message));
   }, [param]);
 
-  // Har 4 soniyada holat, har soniyada taymer
   useEffect(() => {
     if (!data || data.invoice.status !== "unpaid") return;
     const tick = setInterval(() => setNow(Date.now()), 1000);
@@ -28,47 +30,67 @@ export function Pay({ param }: { param: string }) {
     return () => { clearInterval(tick); clearInterval(poll); };
   }, [data]);
 
-  if (error) return <><h1>To'lov</h1><Err msg={error} /></>;
-  if (!data) return <p className="hint center">Yuklanmoqda…</p>;
+  const header = (
+    <header className="top">
+      <div className="brand">
+        <BrandMark />
+        <div>
+          <div className="brand-name" style={{ fontSize: 19 }}>{data?.shopTitle ?? "To'lov"}</div>
+          <div className="brand-sub">Avto to'lov orqali</div>
+        </div>
+      </div>
+    </header>
+  );
 
-  const { invoice, card, shopTitle } = data;
+  if (error) return <>{header}<Err msg={error} /></>;
+  if (!data) return <div className="splash">Yuklanmoqda…</div>;
+
+  const { invoice, card } = data;
   const left = Math.max(0, invoice.expiresAt - now);
   const mm = String(Math.floor(left / 60000)).padStart(2, "0");
   const ss = String(Math.floor((left % 60000) / 1000)).padStart(2, "0");
 
   if (invoice.status === "paid") {
     return (
-      <div className="card center" style={{ marginTop: 40 }}>
-        <div className="big ok">✓</div>
-        <h1>To'lov qabul qilindi</h1>
-        <p className="hint">{shopTitle} · buyurtma {invoice.ref} · {fmtSum(invoice.paidAmount ?? invoice.uniqueAmount)} so'm</p>
-        <button className="full" onClick={() => tg?.close()}>Yopish</button>
-      </div>
+      <>
+        {header}
+        <div className="glass panel center" style={{ padding: "34px 20px" }}>
+          <span className="stat-ic ok" style={{ width: 72, height: 72, margin: "0 auto 14px" }}><Check size={36} strokeWidth={2.6} /></span>
+          <div style={{ fontSize: 22, fontWeight: 800 }}>To'lov qabul qilindi</div>
+          <p className="hint">Buyurtma {invoice.ref} · {fmtSum(invoice.paidAmount ?? invoice.uniqueAmount)} so'm</p>
+          <button className="btn primary block mt" onClick={() => tg?.close()}>Yopish</button>
+        </div>
+      </>
     );
   }
 
   return (
     <>
-      <h1>{shopTitle}</h1>
-      <div className="card">
-        <div className="hint">Buyurtma <span className="mono">{invoice.ref}</span></div>
-        <div className="big" style={{ margin: "8px 0" }}>{fmtSum(invoice.uniqueAmount)} so'm</div>
-        <div className="warn" style={{ fontSize: 14 }}>
-          Aynan <b>{fmtSum(invoice.uniqueAmount)}</b> so'm o'tkazing — aks holda avtomatik tasdiqlanmaydi.
+      {header}
+      <section className="glass hero" style={{ minHeight: 0 }}>
+        <div className="hero-label">O'tkazish kerak · buyurtma {invoice.ref}</div>
+        <div className="hero-value">{fmtSum(invoice.uniqueAmount)}<small>so'm</small></div>
+        <div className="hint" style={{ color: "var(--warn)", marginTop: 10, display: "flex", gap: 8, alignItems: "flex-start" }}>
+          <TriangleAlert size={18} style={{ flex: "none", marginTop: 1 }} />
+          <span>Aynan shu summani o'tkazing — oxirgi raqamlar to'lovingizni aniqlaydi. Boshqa summa avtomatik tasdiqlanmaydi.</span>
         </div>
+      </section>
+
+      <div className="glass panel">
         <CopyField value={String(invoice.uniqueAmount)} label="Summa" />
         {card && <CopyField value={card.number} label={`Karta${card.holder ? " · " + card.holder : ""}`} />}
-        {card && <p className="hint mono">{fmtCard(card.number)}</p>}
+        {card && <p className="hint m0 mt mono">{fmtCard(card.number)}</p>}
       </div>
-      <div className="card center">
+
+      <div className="glass panel center">
         {invoice.status === "unpaid" && left > 0 ? (
           <>
             <div className="hint">To'lovni kutyapmiz</div>
-            <div className="big mono">{mm}:{ss}</div>
+            <div className="timer">{mm}:{ss}</div>
             <div className="hint">Pul tushishi bilan sahifa o'zi yangilanadi.</div>
           </>
         ) : (
-          <div className="hint">Muddat tugadi. Agar pul o'tkazgan bo'lsangiz, do'kon uni qo'lda tekshiradi.</div>
+          <div className="hint">Vaqt tugadi. Pul o'tkazgan bo'lsangiz, do'kon uni qo'lda tekshiradi.</div>
         )}
       </div>
     </>

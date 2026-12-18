@@ -1,0 +1,12 @@
+{
+  "name": "avto-tolov",
+  "private": true,
+  "scripts": {
+    "install:all": "npm --prefix server install && npm --prefix web install",
+    "build": "npm --prefix web run build && npm --prefix server run build",
+    "start": "cd server && node --env-file=../.env dist/index.js",
+    "dev:server": "cd server && npx tsx watch --env-file=../.env src/index.ts",
+    "dev:web": "npm --prefix web run dev",
+    "test": "npm --prefix server test"
+  }
+}

@@ -8,9 +8,12 @@ import { UserbotManager } from "./userbots.js";
 
 async function main() {
   const s = settings();
-  const missing = ["botToken", "botUsername", "apiId", "apiHash", "encryptionKey", "webappUrl"]
-    .filter((k) => !(s as any)[k]);
-  if (missing.length) throw new Error("`.env` da yetishmaydi: " + missing.join(", "));
+  const required: [keyof typeof s, string][] = [
+    ["botToken", "BOT_TOKEN"], ["botUsername", "BOT_USERNAME"], ["apiId", "API_ID"],
+    ["apiHash", "API_HASH"], ["encryptionKey", "ENCRYPTION_KEY"], ["webappUrl", "WEBAPP_URL"],
+  ];
+  const missing = required.filter(([k]) => !s[k]).map(([, env]) => env);
+  if (missing.length) throw new Error("Muhit o'zgaruvchilari yetishmaydi (Railway → Variables yoki .env): " + missing.join(", "));
 
   const core = new Core(openDb(s.databasePath));
   let notifier!: Notifier;

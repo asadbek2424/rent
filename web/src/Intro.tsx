@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 /**
  * Ilovaga kirishdagi logo animatsiyasi. Har ochilishda bir marta o'ynaydi, keyin ilova ochiladi.
  * Brauzer ovozli autoplay'ni bloklasa — ovozsiz o'ynaydi, ovozni yoqish tugmasi chiqadi.
- * Tugash: video tugaganda, "O'tkazib yuborish" bosilganda yoki 10 soniyadan keyin (xavfsizlik uchun).
+ * Tugash: video tugaganda, "O'tkazib yuborish" bosilganda yoki 6 soniyadan keyin (xavfsizlik uchun).
  */
 export function Intro({ onDone }: { onDone: () => void }) {
   const ref = useRef<HTMLVideoElement>(null);
@@ -42,7 +42,7 @@ export function Intro({ onDone }: { onDone: () => void }) {
   }, []);
 
   useEffect(() => {
-    const safety = setTimeout(finish, 10_000);
+    const safety = setTimeout(finish, 6_000);
     return () => clearTimeout(safety);
   }, []);
 

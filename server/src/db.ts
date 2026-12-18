@@ -20,6 +20,8 @@ export interface Shop {
   bot_username: string | null;
   session_enc: string | null;
   tg_account_id: number | null;
+  /** Ulangan akkaunt: "Ali (@ali) · +998 ** *** 45 67" */
+  account_label: string | null;
   userbot_ok: number;
 }
 
@@ -141,10 +143,21 @@ CREATE TABLE IF NOT EXISTS payment_notices (
 CREATE INDEX IF NOT EXISTS ix_notice_shop ON payment_notices(shop_id, id);
 `;
 
+/** Eski bazalarni yangilash: yangi ustunlar va indekslar */
+function migrate(db: DB) {
+  const cols = new Set((db.prepare("PRAGMA table_info(shops)").all() as { name: string }[]).map((c) => c.name));
+  if (!cols.has("account_label")) db.exec("ALTER TABLE shops ADD COLUMN account_label TEXT");
+  // Bitta Telegram foydalanuvchiga bitta do'kon (ikki marta bosilganda ikkita do'kon ochilmasin)
+  const dup = db.prepare("SELECT owner_tg_id FROM shops GROUP BY owner_tg_id HAVING COUNT(*) > 1 LIMIT 1").get();
+  if (dup) console.warn("ogohlantirish: bir egada bir nechta do'kon bor — uq_shop_owner indeksi qo'yilmadi");
+  else db.exec("CREATE UNIQUE INDEX IF NOT EXISTS uq_shop_owner ON shops(owner_tg_id)");
+}
+
 export function openDb(path: string): DB {
   const db = new Database(path);
   db.pragma("journal_mode = WAL");
   db.pragma("busy_timeout = 5000");
   db.exec(SCHEMA);
+  migrate(db);
   return db;
 }

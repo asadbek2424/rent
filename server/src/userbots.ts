@@ -39,9 +39,31 @@ interface PendingLogin {
   phoneCodeHash: string;
   shopId: number;
   startedAt: number;
+  /** Kod (va parol) to'g'ri — akkauntga kirildi, faqat bank botini kutyapmiz */
+  authorized: boolean;
 }
 
-const LOGIN_TTL = 10 * 60_000;
+/** Mini App tushunadigan kodli xato */
+export class LoginError extends Error {
+  constructor(public code: string, message: string) { super(message); }
+}
+
+export interface LoginDone {
+  done: true;
+  bots: string[];
+  account: string;
+  /** Akkaunt shu do'konlardan ko'chirildi */
+  movedFrom: string[];
+}
+
+const LOGIN_TTL = 15 * 60_000;
+
+/** "+998901234567" → "+998 ** *** 45 67" */
+export function maskPhone(phone?: string | null): string {
+  const d = (phone ?? "").replace(/\D/g, "");
+  if (d.length < 7) return "";
+  return `+${d.slice(0, d.length - 9)} ** *** ${d.slice(-4, -2)} ${d.slice(-2)}`;
+}
 
 function newClient(session = ""): TelegramClient {
   const s = settings();
@@ -62,7 +84,7 @@ export class UserbotManager {
 
   // ---------------------------------------------------------- ulash (login)
 
-  async sendCode(ownerId: number, shopId: number, phone: string): Promise<void> {
+  async sendCode(ownerId: number, shopId: number, phone: string): Promise<{ via: string }> {
     await this.cancelLogin(ownerId);
     const s = settings();
     const client = newClient();
@@ -72,81 +94,119 @@ export class UserbotManager {
       sent = await client.invoke(new Api.auth.SendCode({
         phoneNumber: phone, apiId: s.apiId, apiHash: s.apiHash, settings: new Api.CodeSettings({}),
       }));
-    } catch (e) {
+    } catch (e: any) {
       await client.disconnect().catch(() => undefined);
-      throw new Error(tgErrorText(e));
+      throw new LoginError(e?.errorMessage ?? "SEND_FAILED", tgErrorText(e));
     }
     if (!(sent instanceof Api.auth.SentCode)) {
       await client.disconnect();
-      throw new Error("Telegram kod yubormadi");
+      throw new LoginError("SEND_FAILED", "Telegram kod yubormadi. Birozdan keyin qayta urinib ko'ring.");
     }
-    this.logins.set(ownerId, { client, phone, phoneCodeHash: sent.phoneCodeHash, shopId, startedAt: Date.now() });
+    this.logins.set(ownerId, { client, phone, phoneCodeHash: sent.phoneCodeHash, shopId, startedAt: Date.now(), authorized: false });
+    const via = sent.type instanceof Api.auth.SentCodeTypeApp ? "app" : sent.type instanceof Api.auth.SentCodeTypeSms ? "sms" : "other";
+    return { via };
   }
 
   private pending(ownerId: number): PendingLogin {
     const p = this.logins.get(ownerId);
-    if (!p || Date.now() - p.startedAt > LOGIN_TTL) throw new Error("Avval telefon raqamini yuboring");
+    if (!p || Date.now() - p.startedAt > LOGIN_TTL) {
+      throw new LoginError("LOGIN_EXPIRED", "Ulanish vaqti tugadi. Telefon raqamidan qaytadan boshlang.");
+    }
     return p;
   }
 
-  /** needPassword = 2FA paroli so'ralsin */
-  async signIn(ownerId: number, code: string): Promise<{ needPassword: boolean; bots?: string[] }> {
+  /** Kod. needPassword = 2FA bulutli paroli so'ralsin */
+  async signIn(ownerId: number, code: string): Promise<{ needPassword: true } | LoginDone> {
     const p = this.pending(ownerId);
-    try {
-      await p.client.invoke(new Api.auth.SignIn({
-        phoneNumber: p.phone, phoneCodeHash: p.phoneCodeHash, phoneCode: code.replace(/\D/g, ""),
-      }));
-    } catch (e: any) {
-      if (e?.errorMessage === "SESSION_PASSWORD_NEEDED") return { needPassword: true };
-      throw new Error(tgErrorText(e));
-    }
-    return { needPassword: false, bots: await this.finishLogin(ownerId) };
-  }
-
-  async password(ownerId: number, pw: string): Promise<string[]> {
-    const p = this.pending(ownerId);
-    const info = await p.client.invoke(new Api.account.GetPassword());
-    const check = await tgPassword.computeCheck(info, pw);
-    try {
-      await p.client.invoke(new Api.auth.CheckPassword({ password: check }));
-    } catch (e: any) {
-      throw new Error(tgErrorText(e));
+    if (!p.authorized) {
+      try {
+        await p.client.invoke(new Api.auth.SignIn({
+          phoneNumber: p.phone, phoneCodeHash: p.phoneCodeHash, phoneCode: code.replace(/\D/g, ""),
+        }));
+      } catch (e: any) {
+        if (e?.errorMessage === "SESSION_PASSWORD_NEEDED") return { needPassword: true };
+        const codeName = e?.errorMessage ?? "SIGN_IN_FAILED";
+        if (codeName === "PHONE_CODE_EXPIRED") this.logins.delete(ownerId);
+        throw new LoginError(codeName, tgErrorText(e));
+      }
+      p.authorized = true;
     }
     return this.finishLogin(ownerId);
   }
 
-  private async finishLogin(ownerId: number): Promise<string[]> {
+  async password(ownerId: number, pw: string): Promise<LoginDone> {
     const p = this.pending(ownerId);
-    this.logins.delete(ownerId);
+    if (!p.authorized) {
+      try {
+        const info = await p.client.invoke(new Api.account.GetPassword());
+        const check = await tgPassword.computeCheck(info, pw);
+        await p.client.invoke(new Api.auth.CheckPassword({ password: check }));
+      } catch (e: any) {
+        throw new LoginError(e?.errorMessage ?? "PASSWORD_FAILED", tgErrorText(e));
+      }
+      p.authorized = true;
+    }
+    return this.finishLogin(ownerId);
+  }
+
+  /** Bank boti topilmagan bo'lsa: egasi botni ishga tushirgach, kodsiz qayta tekshirish */
+  async recheck(ownerId: number): Promise<LoginDone> {
+    const p = this.pending(ownerId);
+    if (!p.authorized) throw new LoginError("LOGIN_EXPIRED", "Avval kodni kiriting.");
+    return this.finishLogin(ownerId);
+  }
+
+  private async finishLogin(ownerId: number): Promise<LoginDone> {
+    const p = this.pending(ownerId);
     const me = (await p.client.getMe()) as Api.User;
     const accountId = Number(me.id.toString());
-    const other = this.core.db.prepare("SELECT id FROM shops WHERE tg_account_id = ? AND id != ?").get(accountId, p.shopId);
-    if (other) {
-      await p.client.invoke(new Api.auth.LogOut()).catch(() => undefined);
-      await p.client.disconnect();
-      throw new Error("Bu akkaunt boshqa do'konga ulangan");
-    }
+    const account = [[me.firstName, me.lastName].filter(Boolean).join(" "), me.username ? `@${me.username}` : "", maskPhone(me.phone)]
+      .filter(Boolean).join(" · ");
+
     const found = await this.bankBotsInDialogs(p.client);
-    const session = (p.client.session as sessions.StringSession).save();
-    await p.client.disconnect();
     if (!found.length) {
-      // Sessiyani saqlamaymiz: bank boti yo'q akkaunt foydasiz.
-      const tmp = newClient(session);
-      await tmp.connect();
-      await tmp.invoke(new Api.auth.LogOut()).catch(() => undefined);
-      await tmp.disconnect();
-      throw new Error(`Akkauntda ${settings().bankBots.map((b) => "@" + b).join(" yoki ")} bilan chat topilmadi`);
+      // Sessiyani yopmaymiz: egasi bank botini ochib, "Qayta tekshirish"ni bossa kod qayta so'ralmaydi.
+      p.startedAt = Date.now();
+      const bots = settings().bankBots.map((b) => "@" + b).join(" yoki ");
+      throw new LoginError("NO_BANK_BOT",
+        `${account} akkauntiga kirildi, lekin unda ${bots} chati yo'q. Shu akkauntda bank botini oching, kartangizni ulang va «Qayta tekshirish»ni bosing.`);
     }
-    this.core.db.prepare("UPDATE shops SET session_enc = ?, tg_account_id = ?, userbot_ok = 0 WHERE id = ?")
-      .run(encrypt(session), accountId, p.shopId);
-    await this.start(this.core.getShop(p.shopId)!);
-    return found;
+
+    // Akkaunt boshqa do'konda bo'lsa — o'sha yerdan uzib, shu do'konga ko'chiramiz
+    const previous = this.core.db.prepare("SELECT * FROM shops WHERE tg_account_id = ? AND id != ?").all(accountId, p.shopId) as Shop[];
+    for (const o of previous) {
+      await this.stop(o.id);
+      if (o.session_enc) await this.logoutSession(o.session_enc);
+    }
+    const session = (p.client.session as sessions.StringSession).save();
+    this.logins.delete(ownerId);
+    await p.client.disconnect().catch(() => undefined);
+    const moved = this.core.claimAccount(p.shopId, accountId, encrypt(session), account);
+    const shop = this.core.getShop(p.shopId)!;
+    for (const o of moved) {
+      await this.onProblem(o, `Bank akkaunti (${account}) «${shop.title}» do'koniga ko'chirildi. Bu do'konda to'lovlar endi avtomatik o'qilmaydi.`)
+        .catch(() => undefined);
+    }
+    await this.start(shop);
+    return { done: true, bots: found, account, movedFrom: moved.map((o) => o.title) };
+  }
+
+  private async logoutSession(sessionEnc: string) {
+    try {
+      const c = newClient(decrypt(sessionEnc));
+      await c.connect();
+      await c.invoke(new Api.auth.LogOut()).catch(() => undefined);
+      await c.disconnect().catch(() => undefined);
+    } catch { /* eski sessiya allaqachon yopilgan */ }
   }
 
   async cancelLogin(ownerId: number) {
     const p = this.logins.get(ownerId);
     this.logins.delete(ownerId);
-    if (p) await p.client.disconnect().catch(() => undefined);
+    if (!p) return;
+    // Kirilgan, lekin saqlanmagan sessiyani Telegram'da ham yopamiz
+    if (p.authorized) await p.client.invoke(new Api.auth.LogOut()).catch(() => undefined);
+    await p.client.disconnect().catch(() => undefined);
   }
 
   private async bankBotsInDialogs(client: TelegramClient): Promise<string[]> {
@@ -249,7 +309,7 @@ export class UserbotManager {
       await c.disconnect().catch(() => undefined);
     }
     this.clients.delete(shopId);
-    this.core.db.prepare("UPDATE shops SET session_enc = NULL, tg_account_id = NULL, userbot_ok = 0 WHERE id = ?").run(shopId);
+    this.core.db.prepare("UPDATE shops SET session_enc = NULL, tg_account_id = NULL, account_label = NULL, userbot_ok = 0 WHERE id = ?").run(shopId);
   }
 
   private async markBroken(shop: Shop, msg: string) {

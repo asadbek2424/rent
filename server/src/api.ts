@@ -13,14 +13,24 @@ import { escapeHtml, makeLink, newRef, newSecret, normalizeCard, validRef } from
 import type { Notifier } from "./notify.js";
 import { isValidCustomRegex } from "./parser.js";
 import { createSubscriptionInvoice, openPayLink } from "./service.js";
-import type { UserbotManager } from "./userbots.js";
+import { LoginError, tgErrorText, type UserbotManager } from "./userbots.js";
 
 declare module "fastify" {
   interface FastifyRequest { tg: TgUser }
 }
 
 class HttpError extends Error {
-  constructor(public status: number, message: string) { super(message); }
+  constructor(public status: number, message: string, public code?: string) { super(message); }
+}
+
+/** Userbot ulanish xatolarini Mini App'ga kodi bilan uzatish */
+async function loginCall<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (e: any) {
+    if (e instanceof LoginError) throw new HttpError(400, e.message, e.code);
+    throw new HttpError(400, tgErrorText(e), e?.errorMessage);
+  }
 }
 
 export function shopView(core: Core, shop: Shop, forOwner: boolean) {
@@ -40,6 +50,7 @@ export function shopView(core: Core, shop: Shop, forOwner: boolean) {
     hasBotToken: !!shop.bot_token_enc,
     userbotConnected: !!shop.session_enc,
     userbotOk: !!shop.userbot_ok,
+    accountLabel: forOwner ? shop.account_label : null,
     cards: core.cards(shop.id).map((c) => ({ id: c.id, number: c.number, last4: c.last4, holder: c.holder })),
     admins: core.admins(shop.id),
     extraProfit: core.extraProfit(shop.id),
@@ -63,7 +74,10 @@ export async function createApi(core: Core, userbots: UserbotManager, notifier: 
   app.setErrorHandler((err: any, _req, reply) => {
     const status = err instanceof HttpError ? err.status : err.statusCode ?? 500;
     if (status >= 500) app.log.error(err);
-    reply.status(status).send({ error: status >= 500 && !(err instanceof HttpError) ? "Server xatosi" : err.message });
+    reply.status(status).send({
+      error: status >= 500 && !(err instanceof HttpError) ? "Server xatosi" : err.message,
+      code: err instanceof HttpError ? err.code : undefined,
+    });
   });
 
   // Railway / monitoring uchun — avtorizatsiyasiz
@@ -121,7 +135,8 @@ export async function createApi(core: Core, userbots: UserbotManager, notifier: 
 
   app.post("/api/shop", async (req) => {
     const { title, acceptTerms } = body<{ title?: string; acceptTerms?: boolean }>(req);
-    if (core.getShopByOwner(req.tg.id)) throw new HttpError(409, "Sizda do'kon bor");
+    const existing = core.getShopByOwner(req.tg.id);
+    if (existing) return shopView(core, existing, true); // ikki marta bosilgan — o'sha do'kon
     if (!acceptTerms) throw new HttpError(400, "Shartlarni qabul qiling");
     const t = (title ?? "").trim();
     if (t.length < 3 || t.length > 64) throw new HttpError(400, "Nom 3–64 belgi");
@@ -233,30 +248,23 @@ export async function createApi(core: Core, userbots: UserbotManager, notifier: 
     const phone = (body<{ phone?: string }>(req).phone ?? "").replace(/[^\d+]/g, "");
     if (!/^\+?\d{9,15}$/.test(phone)) throw new HttpError(400, "Telefon raqami noto'g'ri");
     if (!allowCodeRequest(req.tg.id)) throw new HttpError(429, "Kod juda ko'p so'raldi. 1 soatdan keyin qayta urinib ko'ring.");
-    try {
-      await userbots.sendCode(req.tg.id, shop.id, phone.startsWith("+") ? phone : "+" + phone);
-    } catch (e: any) {
-      throw new HttpError(400, e?.errorMessage ?? e.message);
-    }
-    return { ok: true };
+    const r = await loginCall(() => userbots.sendCode(req.tg.id, shop.id, phone.startsWith("+") ? phone : "+" + phone));
+    return { ok: true, ...r };
   });
 
   app.post("/api/userbot/code", async (req) => {
     myShop(req);
-    try {
-      return await userbots.signIn(req.tg.id, body<{ code?: string }>(req).code ?? "");
-    } catch (e: any) {
-      throw new HttpError(400, e.message);
-    }
+    return loginCall(() => userbots.signIn(req.tg.id, body<{ code?: string }>(req).code ?? ""));
   });
 
   app.post("/api/userbot/password", async (req) => {
     myShop(req);
-    try {
-      return { needPassword: false, bots: await userbots.password(req.tg.id, body<{ password?: string }>(req).password ?? "") };
-    } catch (e: any) {
-      throw new HttpError(400, e.message);
-    }
+    return loginCall(() => userbots.password(req.tg.id, body<{ password?: string }>(req).password ?? ""));
+  });
+
+  app.post("/api/userbot/recheck", async (req) => {
+    myShop(req);
+    return loginCall(() => userbots.recheck(req.tg.id));
   });
 
   app.post("/api/userbot/cancel", async (req) => {

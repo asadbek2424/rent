@@ -31,7 +31,7 @@ export function Security({ me, shop, setShop, reload, nav }: PageProps) {
           <div className="item" style={{ paddingTop: 0 }}>
             <span className="item-ic"><Smartphone size={18} /></span>
             <div className="item-main">
-              <div className="item-title">Telegram akkaunt</div>
+              <div className="item-title">{shop.accountLabel ?? "Telegram akkaunt"}</div>
               <div className="item-sub">Faqat {me.config.bankBots.map((b) => "@" + b).join(", ")} xabarlari o'qiladi</div>
             </div>
             {acc}

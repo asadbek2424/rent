@@ -23,7 +23,9 @@ declare global {
 
 export const tg = window.Telegram?.WebApp;
 
-export class ApiError extends Error {}
+export class ApiError extends Error {
+  constructor(message: string, public code?: string) { super(message); }
+}
 
 export async function api<T>(path: string, opts: { method?: string; body?: unknown } = {}): Promise<T> {
   const res = await fetch(path, {
@@ -35,7 +37,7 @@ export async function api<T>(path: string, opts: { method?: string; body?: unkno
     body: opts.body ? JSON.stringify(opts.body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiError(data.error ?? `Xato ${res.status}`);
+  if (!res.ok) throw new ApiError(data.error ?? `Xato ${res.status}`, data.code);
   return data as T;
 }
 
@@ -44,7 +46,7 @@ export interface ShopV {
   id: number; code: string; title: string; status: string; isOwner: boolean; active: boolean;
   subUntil: number; autoConfirm: boolean; notifyChatId: number | null; customRegex: string | null;
   linkSecret: string | null; botUsername: string | null; hasBotToken: boolean;
-  userbotConnected: boolean; userbotOk: boolean; cards: CardV[]; admins: number[]; extraProfit: number;
+  userbotConnected: boolean; userbotOk: boolean; accountLabel: string | null; cards: CardV[]; admins: number[]; extraProfit: number;
 }
 export interface Me {
   user: { id: number; first_name: string };

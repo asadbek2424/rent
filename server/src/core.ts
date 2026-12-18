@@ -70,6 +70,8 @@ export class Core {
   createShop(ownerTgId: number, title: string): Shop {
     const now = this.now();
     for (let i = 0; i < 5; i++) {
+      const existing = this.getShopByOwner(ownerTgId);
+      if (existing) return existing; // ikki marta bosilgan — mavjud do'konni qaytaramiz
       try {
         const info = this.db.prepare(
           `INSERT INTO shops (code, title, owner_tg_id, created_at, terms_accepted_at, sub_until, link_secret, notify_chat_id)
@@ -81,6 +83,23 @@ export class Core {
       }
     }
     throw new Error("Do'kon kodi yaratib bo'lmadi");
+  }
+
+  /**
+   * Bank akkauntini do'konga biriktirish. Akkaunt boshqa do'konda bo'lsa, o'sha yerdan uziladi:
+   * kod va parolni to'g'ri kiritgan odam — akkaunt egasi. Uzilgan do'konlar qaytariladi (xabar berish uchun).
+   */
+  claimAccount(shopId: number, accountId: number, sessionEnc: string, label: string): Shop[] {
+    const tx = this.db.transaction(() => {
+      const others = this.db.prepare("SELECT * FROM shops WHERE tg_account_id = ? AND id != ?").all(accountId, shopId) as Shop[];
+      for (const o of others) {
+        this.db.prepare("UPDATE shops SET session_enc = NULL, tg_account_id = NULL, account_label = NULL, userbot_ok = 0 WHERE id = ?").run(o.id);
+      }
+      this.db.prepare("UPDATE shops SET session_enc = ?, tg_account_id = ?, account_label = ?, userbot_ok = 0 WHERE id = ?")
+        .run(sessionEnc, accountId, label, shopId);
+      return others;
+    });
+    return tx.immediate();
   }
 
   isPlatform(shop: Shop): boolean {

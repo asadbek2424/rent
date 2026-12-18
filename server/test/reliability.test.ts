@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { tgErrorText } from "../src/userbots.js";
+import { maskPhone, tgErrorText } from "../src/userbots.js";
 import { notice, pick, setup } from "./helpers.js";
 
 const MIN = 60_000;
@@ -40,5 +40,34 @@ describe("haqiqiy ishlatish uchun himoyalar", () => {
     expect(tgErrorText({ errorMessage: "PHONE_CODE_INVALID" })).toBe("Kod noto'g'ri.");
     expect(tgErrorText({ errorMessage: "FLOOD_WAIT_300" })).toMatch(/5 daqiqadan/);
     expect(tgErrorText({ seconds: 30 })).toMatch(/1 daqiqadan/);
+  });
+
+  it("akkaunt boshqa do'konda bo'lsa — yangi egasiga ko'chadi, eskisidan uziladi", () => {
+    const { core, shop } = setup();
+    const other = core.createShop(222, "Eski do'kon");
+    core.claimAccount(other.id, 5555, "enc-old", "Ali · @ali");
+    expect(core.getShop(other.id)!.tg_account_id).toBe(5555);
+
+    const moved = core.claimAccount(shop.id, 5555, "enc-new", "Ali · @ali");
+    expect(moved.map((m) => m.title)).toEqual(["Eski do'kon"]);
+    const a = core.getShop(shop.id)!, b = core.getShop(other.id)!;
+    expect([a.tg_account_id, a.session_enc, a.account_label]).toEqual([5555, "enc-new", "Ali · @ali"]);
+    expect([b.tg_account_id, b.session_enc, b.userbot_ok]).toEqual([null, null, 0]);
+    // O'z do'koniga qayta ulash — hech kim uzilmaydi
+    expect(core.claimAccount(shop.id, 5555, "enc-3", "Ali")).toEqual([]);
+  });
+
+  it("do'kon ochish ikki marta bosilsa ham bitta do'kon", () => {
+    const { core } = setup();
+    const a = core.createShop(333, "Bir");
+    const b = core.createShop(333, "Ikki");
+    expect(b.id).toBe(a.id);
+    expect(() => core.db.prepare("INSERT INTO shops (code, title, owner_tg_id, created_at, sub_until, link_secret) VALUES ('zzzzz','x',333,0,0,'s')").run())
+      .toThrow(/UNIQUE/);
+  });
+
+  it("telefon raqami yashiriladi", () => {
+    expect(maskPhone("998901234567")).toBe("+998 ** *** 45 67");
+    expect(maskPhone(null)).toBe("");
   });
 });

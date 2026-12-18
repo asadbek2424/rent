@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { Volume2, VolumeX } from "lucide-react";
 
 /**
  * Ilovaga kirishdagi logo animatsiyasi. Har ochilishda bir marta o'ynaydi, keyin ilova ochiladi.
@@ -8,7 +7,6 @@ import { Volume2, VolumeX } from "lucide-react";
  */
 export function Intro({ onDone }: { onDone: () => void }) {
   const ref = useRef<HTMLVideoElement>(null);
-  const [muted, setMuted] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const finished = useRef(false);
 
@@ -32,9 +30,8 @@ export function Intro({ onDone }: { onDone: () => void }) {
       } catch (e) {
         if ((e as DOMException).name === "AbortError") return; // boshqa play() o'rnini oldi — normal
       }
-      // Ovozli autoplay bloklandi — ovozsiz o'ynatamiz, ovozni tugma bilan yoqish mumkin
+      // Ovozli autoplay bloklandi — ovozsiz o'ynatamiz, 
       v.muted = true;
-      setMuted(true);
       try {
         await v.play();
       } catch (e) {
@@ -49,23 +46,10 @@ export function Intro({ onDone }: { onDone: () => void }) {
     return () => clearTimeout(safety);
   }, []);
 
-  const toggleSound = () => {
-    const v = ref.current;
-    if (!v) return;
-    v.muted = !v.muted;
-    setMuted(v.muted);
-  };
-
   return (
     <div className={`intro ${leaving ? "out" : ""}`} onClick={finish} role="presentation">
       <video ref={ref} className="intro-video" src="/intro.mp4" playsInline preload="auto"
         onEnded={finish} onError={finish} aria-label="Avto to'lov logotipi animatsiyasi" />
-      <div className="intro-bar" onClick={(e) => e.stopPropagation()}>
-        <button className="intro-btn" onClick={toggleSound} aria-label={muted ? "Ovozni yoqish" : "Ovozni o'chirish"}>
-          {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
-        </button>
-        <button className="intro-btn" onClick={finish}>O'tkazib yuborish</button>
-      </div>
     </div>
   );
 }

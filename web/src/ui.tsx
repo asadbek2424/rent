@@ -6,20 +6,9 @@ export function Err({ msg }: { msg: string | null }) {
   return msg ? <div className="err" role="alert">{msg}</div> : null;
 }
 
-/** Brend belgisi: ikki qarama-qarshi yarim halqa — "S" shaklidagi to'lov oqimi */
+/** Brend logotipi */
 export function BrandMark() {
-  return (
-    <svg className="brand-mark" viewBox="0 0 48 48" aria-hidden="true">
-      <defs>
-        <linearGradient id="bm" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="var(--accent)" />
-          <stop offset="1" stopColor="var(--accent-2)" />
-        </linearGradient>
-      </defs>
-      <path d="M34 6H20a10 10 0 0 0-6.7 17.4l5.4 4.9L28 18.6l-4.6-4.2H34a4 4 0 0 0 0-8.4Z" fill="url(#bm)" />
-      <path d="M14 42h14a10 10 0 0 0 6.7-17.4l-5.4-4.9L20 29.4l4.6 4.2H14a4 4 0 0 0 0 8.4Z" fill="url(#bm)" opacity=".85" />
-    </svg>
-  );
+  return <img className="brand-mark" src="/logo-192.png" alt="" width={44} height={44} />;
 }
 
 export function PageTop({ title, onBack, right }: { title: string; onBack: () => void; right?: ReactNode }) {

@@ -16,6 +16,7 @@ import { Security } from "./pages/Security";
 import { Profile } from "./pages/Profile";
 import { Admin } from "./pages/Admin";
 import { Pay } from "./pages/Pay";
+import { Intro } from "./Intro";
 
 export type Page =
   | "home" | "payments" | "links" | "sub" | "customers" | "stats"
@@ -59,6 +60,8 @@ export function App() {
   const [stack, setStack] = useState<Page[]>(["home"]);
   const page = stack[stack.length - 1];
   const pay = payParam();
+  // Panelga har kirishda logo animatsiyasi bir marta (mijozning to'lov sahifasida yo'q — u tez ochilishi kerak)
+  const [intro, setIntro] = useState(() => !pay && !!tg?.initData && !matchMedia("(prefers-reduced-motion: reduce)").matches);
 
   const load = useCallback(async () => {
     try {
@@ -99,9 +102,10 @@ export function App() {
       </div>
     );
   }
-  if (error) return <div className="app"><Err msg={error} /></div>;
-  if (!me) return <div className="app splash">Yuklanmoqda…</div>;
-  if (!me.shop) return <div className="app"><Onboarding me={me} onDone={load} /></div>;
+  const overlay = intro ? <Intro onDone={() => setIntro(false)} /> : null;
+  if (error) return <>{overlay}<div className="app"><Err msg={error} /></div></>;
+  if (!me) return <>{overlay}<div className="app splash">Yuklanmoqda…</div></>;
+  if (!me.shop) return <>{overlay}<div className="app"><Onboarding me={me} onDone={load} /></div></>;
 
   const shop = me.shop;
   const setShop = (s: ShopV) => setMe({ ...me, shop: s });
@@ -118,6 +122,7 @@ export function App() {
 
   return (
     <div className="app">
+      {overlay}
       {page === "home" && <Dashboard {...props} theme={theme} toggleTheme={toggle} />}
       {page === "payments" && <Payments {...props} />}
       {page === "links" && <Links {...props} />}

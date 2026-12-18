@@ -117,7 +117,7 @@ export function createBot(core: Core, notifier: () => Notifier) {
     if (!shop) return;
     const text = ctx.message.text ?? ctx.message.caption ?? "";
     const key = "fwd:" + createHash("sha256").update(`${shop.id}|${origin.date}|${text}`).digest("hex");
-    const r = core.processNotice(shop.id, key, text, "forward");
+    const r = core.processNotice(shop.id, key, text, "forward", origin.date * 1000);
     await notifier().handle(r);
     const labels: Record<string, string> = {
       matched: "✅ To'lov tasdiqlandi", duplicate: "ℹ️ Bu xabar avval ishlangan", ignored: "ℹ️ Kirim xabari emas yoki boshqa karta",

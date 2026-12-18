@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Bell, Check, ChevronDown, Landmark, X } from "lucide-react";
 import { api, fmtDate, fmtSum, type InvoiceV, type NoticeV } from "../api";
 import type { PageProps } from "../App";
-import { Empty, Err, PageTop, resultPill, useAction } from "../ui";
+import { Empty, Err, PageTop, resultPill, useAction, useLive } from "../ui";
 
 const NEEDS = ["ambiguous", "pending_admin", "late", "already_paid", "unmatched", "no_card"];
 
@@ -20,6 +20,8 @@ export function History({ nav, onlyProblems }: PageProps & { onlyProblems?: bool
     setInvoices(i);
   });
   useEffect(() => { load(); }, []);
+  // Ochiq xabar bo'lmasa (admin tanlov qilmayotgan bo'lsa) o'zi yangilanadi
+  useLive(() => { if (open === null) Promise.all([api<NoticeV[]>("/api/notices"), api<InvoiceV[]>("/api/invoices")]).then(([n, i]) => { setNotices(n); setInvoices(i); }).catch(() => undefined); });
 
   const accept = (id: number) => run(async () => {
     await api(`/api/notices/${id}/accept`, { body: { invoiceId: Number(pick) } });

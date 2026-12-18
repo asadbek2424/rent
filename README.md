@@ -12,7 +12,7 @@ server/   Node.js + TypeScript
   src/bot.ts        grammY: /start havola, admin tugmalari, /bind, forward zaxira yo'li
   src/api.ts        Fastify: Mini App API (Telegram initData bilan himoyalangan)
   src/notify.ts     do'kon adminlari va mijozga xabarlar (do'kon boti orqali ham)
-  test/             vitest: 35 test
+  test/             vitest: 43 test
 web/      React + TypeScript + Vite — Telegram Mini App
   pages/Onboarding  do'kon ochish, shartlar
   pages/Home        holat, sozlash qadamlari, to'lov havolasi
@@ -64,6 +64,17 @@ Ishlab chiqishda: `npm run dev:server` va `npm run dev:web` (Vite `/api` ni 8080
 - Tasdiq `UPDATE ... WHERE status='unpaid'` — parallel xabarlar yoki ikki admin bitta hisobni ikki marta tasdiqlay olmaydi.
 - Har bir API so'rovi Telegram `initData` imzosi bilan tekshiriladi; har bir do'kon faqat o'z ma'lumotini ko'radi.
 - Telegram userbotlarni cheklashi mumkin — do'konlarga alohida akkaunt ulashni tavsiya qiling.
+
+## Haqiqiy ishlatishda
+
+- **O'tkazib yuborilgan to'lovlar.** Server qayta ishga tushganda har bir do'kon akkauntidan bank botlarining oxirgi 24 soatdagi xabarlari qayta o'qiladi. Takroriylar hisobga olinmaydi; bank xabari o'zidan keyin yaratilgan buyurtmani to'lay olmaydi.
+- **Zaxira nusxa.** Har kuni baza yonidagi `backups/` papkasiga (`/data/backups/`) nusxa olinadi, oxirgi 7 tasi saqlanadi.
+- **Mijozga xabar.** Hisob muddati tugasa, mijozga «vaqt tugadi, to'lagan bo'lsangiz do'kon tekshiradi» xabari boradi.
+- **Platforma egasiga xabar.** Har yangi do'kon ochilganda `SUPER_ADMIN_IDS` ga xabar keladi.
+- **Health check.** `GET /health` — Railway'da Settings → Deploy → Healthcheck Path: `/health`.
+- **Qayta deploy.** Eski nusxa hali ishlayotgan bo'lsa bot 10 soniyadan keyin o'zi qayta ulanadi.
+- **Kod cheklovi.** Bitta foydalanuvchi soatiga 5 martadan ko'p kod so'ray olmaydi; Telegram xatolari (FLOOD_WAIT, noto'g'ri kod) o'zbekcha ko'rsatiladi.
+- **Panel jonli.** Bosh sahifa, To'lovlar va Tarix 15–20 soniyada o'zi yangilanadi.
 
 ## Ochiq savollar
 

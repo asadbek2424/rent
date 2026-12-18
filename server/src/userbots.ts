@@ -9,7 +9,28 @@ import type { Core } from "./core.js";
 import { decrypt, encrypt } from "./crypto.js";
 import type { Shop } from "./db.js";
 
-type OnNotice = (shopId: number, sourceKey: string, text: string) => Promise<void>;
+type OnNotice = (shopId: number, sourceKey: string, text: string, msgDate: number) => Promise<void>;
+
+/** Telegram xatolarini do'kon egasi tushunadigan tilga o'girish */
+export function tgErrorText(e: any): string {
+  const code: string = e?.errorMessage ?? e?.message ?? String(e);
+  const m = /FLOOD_WAIT_(\d+)/.exec(code);
+  const secs = m ? Number(m[1]) : typeof e?.seconds === "number" ? e.seconds : null;
+  if (secs !== null) return `Telegram juda ko'p urinish uchun vaqtincha to'xtatdi. ${Math.max(1, Math.ceil(secs / 60))} daqiqadan keyin qayta urinib ko'ring.`;
+  const map: Record<string, string> = {
+    PHONE_NUMBER_INVALID: "Telefon raqami noto'g'ri. +998 bilan to'liq yozing.",
+    PHONE_NUMBER_BANNED: "Bu raqam Telegram'da bloklangan.",
+    PHONE_NUMBER_UNOCCUPIED: "Bu raqamda Telegram akkaunt yo'q.",
+    PHONE_CODE_INVALID: "Kod noto'g'ri.",
+    PHONE_CODE_EXPIRED: "Kod eskirgan. «Bekor» bosib, kodni qayta oling.",
+    PASSWORD_HASH_INVALID: "Bulutli parol noto'g'ri.",
+    SESSION_PASSWORD_NEEDED: "Bulutli parol kerak.",
+    AUTH_RESTART: "Telegram ulanishni qayta boshlashni so'radi. Qaytadan urinib ko'ring.",
+  };
+  return map[code] ?? code;
+}
+
+const CATCHUP_MS = 24 * 3_600_000;
 type OnProblem = (shop: Shop, message: string) => Promise<void>;
 
 interface PendingLogin {
@@ -46,9 +67,15 @@ export class UserbotManager {
     const s = settings();
     const client = newClient();
     await client.connect();
-    const sent = await client.invoke(new Api.auth.SendCode({
-      phoneNumber: phone, apiId: s.apiId, apiHash: s.apiHash, settings: new Api.CodeSettings({}),
-    }));
+    let sent;
+    try {
+      sent = await client.invoke(new Api.auth.SendCode({
+        phoneNumber: phone, apiId: s.apiId, apiHash: s.apiHash, settings: new Api.CodeSettings({}),
+      }));
+    } catch (e) {
+      await client.disconnect().catch(() => undefined);
+      throw new Error(tgErrorText(e));
+    }
     if (!(sent instanceof Api.auth.SentCode)) {
       await client.disconnect();
       throw new Error("Telegram kod yubormadi");
@@ -71,7 +98,7 @@ export class UserbotManager {
       }));
     } catch (e: any) {
       if (e?.errorMessage === "SESSION_PASSWORD_NEEDED") return { needPassword: true };
-      throw new Error(e?.errorMessage === "PHONE_CODE_INVALID" ? "Kod noto'g'ri" : e?.errorMessage ?? String(e));
+      throw new Error(tgErrorText(e));
     }
     return { needPassword: false, bots: await this.finishLogin(ownerId) };
   }
@@ -83,7 +110,7 @@ export class UserbotManager {
     try {
       await p.client.invoke(new Api.auth.CheckPassword({ password: check }));
     } catch (e: any) {
-      throw new Error(e?.errorMessage === "PASSWORD_HASH_INVALID" ? "Parol noto'g'ri" : e?.errorMessage ?? String(e));
+      throw new Error(tgErrorText(e));
     }
     return this.finishLogin(ownerId);
   }
@@ -153,10 +180,11 @@ export class UserbotManager {
       return;
     }
     const botIds = new Set<string>();
+    const bots: Api.User[] = [];
     for (const uname of settings().bankBots) {
       try {
         const ent = await client.getEntity(uname);
-        if (ent instanceof Api.User && ent.bot) botIds.add(ent.id.toString());
+        if (ent instanceof Api.User && ent.bot) { botIds.add(ent.id.toString()); bots.push(ent); }
       } catch {
         /* bot topilmadi */
       }
@@ -172,7 +200,7 @@ export class UserbotManager {
       if (!m || m.out || !m.isPrivate || !botIds.has(String(m.senderId))) return;
       const key = `userbot:${shop.id}:${m.chatId}:${m.id}`;
       try {
-        await this.onNotice(shop.id, key, m.message ?? "");
+        await this.onNotice(shop.id, key, m.message ?? "", m.date * 1000);
       } catch (e: any) {
         this.log.error(`notice shop=${shop.id}: ${e.message}`);
       }
@@ -180,6 +208,26 @@ export class UserbotManager {
     this.clients.set(shop.id, client);
     this.core.db.prepare("UPDATE shops SET userbot_ok = 1 WHERE id = ?").run(shop.id);
     this.log.info(`userbot ishga tushdi shop=${shop.id}`);
+    await this.catchUp(shop, client, bots).catch((e) => this.log.error(`catch-up shop=${shop.id}: ${e.message}`));
+  }
+
+  /**
+   * Server o'chiq turgan paytda kelgan bank xabarlarini o'qish (oxirgi 24 soat).
+   * Takroriylar bazada UNIQUE kalit bilan to'xtaydi; eski xabar o'zidan keyin yaratilgan hisobni to'lamaydi.
+   */
+  private async catchUp(shop: Shop, client: TelegramClient, bots: Api.User[]) {
+    const last = this.core.lastNoticeAt(shop.id);
+    const since = Math.max(Date.now() - CATCHUP_MS, last ? last - 10 * 60_000 : 0);
+    let n = 0;
+    for (const bot of bots) {
+      const msgs = await client.getMessages(bot, { limit: 50 });
+      for (const m of [...msgs].reverse()) {
+        if (!m || m.out || m.date * 1000 < since || String(m.senderId) !== bot.id.toString()) continue;
+        await this.onNotice(shop.id, `userbot:${shop.id}:${m.chatId}:${m.id}`, m.message ?? "", m.date * 1000);
+        n++;
+      }
+    }
+    if (n) this.log.info(`catch-up shop=${shop.id}: ${n} ta xabar tekshirildi`);
   }
 
   async stop(shopId: number) {

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Check, Clock, CreditCard, Hourglass, Plus } from "lucide-react";
 import { api, fmtDate, fmtSum, type InvoiceV } from "../api";
 import type { PageProps } from "../App";
-import { Empty, Err, PageTop, invoicePill, useAction } from "../ui";
+import { Empty, Err, PageTop, invoicePill, useAction, useLive } from "../ui";
 
 type Filter = "all" | "paid" | "unpaid" | "expired";
 
@@ -11,7 +11,9 @@ export function Payments({ nav }: PageProps) {
   const [filter, setFilter] = useState<Filter>("all");
   const { error, run } = useAction();
 
-  useEffect(() => { run(async () => setRows(await api<InvoiceV[]>("/api/invoices"))); }, []);
+  const load = () => api<InvoiceV[]>("/api/invoices").then(setRows);
+  useEffect(() => { run(load); }, []);
+  useLive(() => { load().catch(() => undefined); });
 
   const list = (rows ?? []).filter((r) => r.kind === "order" && (filter === "all" || r.status === filter));
   const icon = (s: string) => s === "paid" ? <Check size={19} color="var(--ok)" /> : s === "unpaid" ? <Hourglass size={19} color="var(--warn)" /> : <Clock size={19} color="var(--muted)" />;

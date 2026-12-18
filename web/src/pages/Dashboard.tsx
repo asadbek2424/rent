@@ -6,16 +6,17 @@ import {
 } from "lucide-react";
 import { api, fmtSum, type Stats } from "../api";
 import type { PageProps, Theme } from "../App";
-import { BrandMark, MiniBars, Sparkline } from "../ui";
+import { BrandMark, MiniBars, Sparkline, useLive } from "../ui";
 import { Connect } from "./Connect";
 
 export function Dashboard({ me, shop, nav, reload, theme, toggleTheme }: PageProps & { theme: Theme; toggleTheme: () => void }) {
   const [stats, setStats] = useState<Stats | null>(null);
   const [connecting, setConnecting] = useState(false);
 
-  useEffect(() => {
-    api<Stats>("/api/stats?days=14").then(setStats).catch(() => undefined);
-  }, []);
+  const loadStats = () => api<Stats>("/api/stats?days=14").then(setStats).catch(() => undefined);
+  useEffect(() => { loadStats(); }, []);
+  // Yangi to'lov tushsa bosh sahifa o'zi yangilanadi; holat (akkaunt, obuna) ham
+  useLive(() => { loadStats(); if (!connecting) reload(); }, 20_000);
 
   const ready = shop.cards.length > 0 && shop.userbotOk && shop.active;
   const status = ready

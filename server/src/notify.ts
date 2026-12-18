@@ -1,5 +1,6 @@
 /** Natijalar bo'yicha Telegram xabarlari. */
 import { Api, InlineKeyboard } from "grammy";
+import { settings } from "./config.js";
 import { NEEDS_ADMIN, type Core, type NoticeResult } from "./core.js";
 import { decrypt } from "./crypto.js";
 import type { Invoice, Shop } from "./db.js";
@@ -64,6 +65,23 @@ export class Notifier {
     return `Ref <code>${esc(inv.ref)}</code> · kutilgan <b>${fmtSum(inv.unique_amount)}</b>` +
       (inv.paid_amount != null ? ` · tushgan <b>${fmtSum(inv.paid_amount)}</b>` : "") +
       (inv.customer_name ? ` · mijoz: ${esc(inv.customer_name)}${inv.customer_tg_id ? ` (${inv.customer_tg_id})` : ""}` : "");
+  }
+
+  async toSuper(html: string) {
+    for (const id of settings().superAdminIds) {
+      await this.api.sendMessage(id, html, { parse_mode: "HTML" }).catch(() => undefined);
+    }
+  }
+
+  /** Mijozga: hisob muddati tugadi */
+  async expired(inv: Invoice) {
+    if (inv.kind !== "order" || !inv.customer_tg_id) return;
+    const shop = this.core.getShop(inv.shop_id);
+    if (!shop) return;
+    await this.toCustomer(shop, inv.customer_tg_id,
+      `⌛️ <b>${esc(shop.title)}</b> · buyurtma <code>${esc(inv.ref)}</code>\n` +
+      `To'lov vaqti tugadi. Agar ${fmtSum(inv.unique_amount)} so'm o'tkazgan bo'lsangiz, xavotir olmang — do'kon uni tekshirib tasdiqlaydi. ` +
+      `Hali to'lamagan bo'lsangiz, havolani qayta oching.`);
   }
 
   async paid(inv: Invoice, how: "avto" | "admin") {

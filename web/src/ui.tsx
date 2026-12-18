@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, Check, Copy } from "lucide-react";
 import { tg } from "./api";
 
@@ -195,4 +195,16 @@ export const invoicePill = (s: string) => {
 export function confirmAsk(msg: string, fn: () => void) {
   if (tg?.showConfirm) tg.showConfirm(msg, (ok) => ok && fn());
   else if (window.confirm(msg)) fn();
+}
+
+/** Jonli yangilanish: har `ms` da va ilova qayta ochilganda fn chaqiriladi */
+export function useLive(fn: () => void, ms = 15_000) {
+  const ref = useRef(fn);
+  ref.current = fn;
+  useEffect(() => {
+    const tick = () => { if (document.visibilityState === "visible") ref.current(); };
+    const t = setInterval(tick, ms);
+    document.addEventListener("visibilitychange", tick);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", tick); };
+  }, [ms]);
 }

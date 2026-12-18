@@ -9,7 +9,7 @@ import { settings } from "./config.js";
 import type { Core } from "./core.js";
 import { encrypt } from "./crypto.js";
 import type { Invoice, Notice, Shop } from "./db.js";
-import { makeLink, newRef, newSecret, normalizeCard, validRef } from "./links.js";
+import { escapeHtml, makeLink, newRef, newSecret, normalizeCard, validRef } from "./links.js";
 import type { Notifier } from "./notify.js";
 import { isValidCustomRegex } from "./parser.js";
 import { createSubscriptionInvoice, openPayLink } from "./service.js";
@@ -66,6 +66,23 @@ export async function createApi(core: Core, userbots: UserbotManager, notifier: 
     reply.status(status).send({ error: status >= 500 && !(err instanceof HttpError) ? "Server xatosi" : err.message });
   });
 
+  // Railway / monitoring uchun — avtorizatsiyasiz
+  app.get("/health", async () => {
+    core.db.prepare("SELECT 1").get();
+    return { ok: true };
+  });
+
+  // Kod so'rash cheklovi: bir foydalanuvchi soatiga 5 marta
+  const codeTries = new Map<number, number[]>();
+  const allowCodeRequest = (userId: number) => {
+    const now = Date.now();
+    const recent = (codeTries.get(userId) ?? []).filter((t) => now - t < 3_600_000);
+    if (recent.length >= 5) return false;
+    recent.push(now);
+    codeTries.set(userId, recent);
+    return true;
+  };
+
   app.addHook("preHandler", async (req: FastifyRequest) => {
     if (!req.url.startsWith("/api/")) return;
     const user = checkInitData(String(req.headers["x-init-data"] ?? ""), s.botToken);
@@ -108,7 +125,10 @@ export async function createApi(core: Core, userbots: UserbotManager, notifier: 
     if (!acceptTerms) throw new HttpError(400, "Shartlarni qabul qiling");
     const t = (title ?? "").trim();
     if (t.length < 3 || t.length > 64) throw new HttpError(400, "Nom 3–64 belgi");
-    return shopView(core, core.createShop(req.tg.id, t), true);
+    const shop = core.createShop(req.tg.id, t);
+    const who = [req.tg.first_name, req.tg.last_name].filter(Boolean).join(" ") + (req.tg.username ? ` (@${req.tg.username})` : "");
+    notifier().toSuper(`🆕 Yangi do'kon: <b>${escapeHtml(t)}</b>\nEgasi: ${escapeHtml(who)} · ID ${req.tg.id}\nKod: <code>${shop.code}</code>`).catch(() => undefined);
+    return shopView(core, shop, true);
   });
 
   app.patch("/api/shop", async (req) => {
@@ -212,6 +232,7 @@ export async function createApi(core: Core, userbots: UserbotManager, notifier: 
     const shop = myShop(req);
     const phone = (body<{ phone?: string }>(req).phone ?? "").replace(/[^\d+]/g, "");
     if (!/^\+?\d{9,15}$/.test(phone)) throw new HttpError(400, "Telefon raqami noto'g'ri");
+    if (!allowCodeRequest(req.tg.id)) throw new HttpError(429, "Kod juda ko'p so'raldi. 1 soatdan keyin qayta urinib ko'ring.");
     try {
       await userbots.sendCode(req.tg.id, shop.id, phone.startsWith("+") ? phone : "+" + phone);
     } catch (e: any) {

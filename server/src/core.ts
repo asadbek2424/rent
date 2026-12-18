@@ -11,6 +11,8 @@ import { parseNotice } from "./parser.js";
 
 const DAY = 86_400_000;
 const MIN = 60_000;
+/** Bank va server soatlari orasidagi farq uchun zaxira */
+const MSG_SKEW = 2 * MIN;
 
 export class TooManyInvoices extends Error {
   constructor() { super("too_many_invoices"); }
@@ -106,6 +108,22 @@ export class Core {
     return this.db.prepare("SELECT * FROM invoices WHERE id = ?").get(id) as Invoice | undefined;
   }
 
+  /** Muddati o'tgan hisoblarni yopadi va ularni qaytaradi (mijozga xabar berish uchun) */
+  expireStaleReturning(now = this.now()): Invoice[] {
+    const tx = this.db.transaction(() => {
+      const rows = this.db.prepare("SELECT * FROM invoices WHERE status = 'unpaid' AND expires_at <= ?").all(now) as Invoice[];
+      if (rows.length) this.expireStale(undefined, now);
+      return rows;
+    });
+    return tx.immediate();
+  }
+
+  /** Do'konning eng so'nggi qayd etilgan bank xabari vaqti */
+  lastNoticeAt(shopId: number): number | null {
+    const r = this.db.prepare("SELECT MAX(created_at) AS t FROM payment_notices WHERE shop_id = ? AND source = 'userbot'").get(shopId) as { t: number | null };
+    return r.t;
+  }
+
   expireStale(shopId?: number, now = this.now()): number {
     const sql = "UPDATE invoices SET status = 'expired' WHERE status = 'unpaid' AND expires_at <= ?" +
       (shopId ? " AND shop_id = ?" : "");
@@ -177,7 +195,11 @@ export class Core {
 
   // ------------------------------------------------------------ bank xabari
 
-  processNotice(shopId: number, sourceKey: string, text: string, source: "userbot" | "forward" = "userbot"): NoticeResult {
+  /**
+   * msgDate — bank xabari yuborilgan vaqt (ms). Berilsa, xabardan KEYIN yaratilgan hisob shu xabar bilan
+   * to'lanmaydi: eski "kirim" xabari (qayta o'qish yoki forward) yangi buyurtmani noto'g'ri tasdiqlay olmaydi.
+   */
+  processNotice(shopId: number, sourceKey: string, text: string, source: "userbot" | "forward" = "userbot", msgDate?: number): NoticeResult {
     const s = settings();
     const now = this.now();
     const base: NoticeResult = { result: "ignored", noticeId: null, shopId, amount: null, invoiceIds: [], hadOpenInvoices: false };
@@ -214,9 +236,10 @@ export class Core {
       r.amount = parsed.amount;
       this.db.prepare("UPDATE payment_notices SET card_last4 = ? WHERE id = ?").run(parsed.last4, noticeId);
 
+      const createdBefore = msgDate ? msgDate + MSG_SKEW : Number.MAX_SAFE_INTEGER;
       const open = this.db.prepare(
-        "SELECT * FROM invoices WHERE shop_id = ? AND status = 'unpaid' AND expires_at > ?",
-      ).all(shopId, now) as Invoice[];
+        "SELECT * FROM invoices WHERE shop_id = ? AND status = 'unpaid' AND expires_at > ? AND created_at <= ?",
+      ).all(shopId, now, createdBefore) as Invoice[];
       r.hadOpenInvoices = open.length > 0;
 
       // 4. Karta
@@ -243,8 +266,8 @@ export class Core {
       // 9. Kech kelgan pul
       const late = this.db.prepare(
         `SELECT * FROM invoices WHERE shop_id = ? AND status IN ('unpaid','expired')
-         AND expires_at <= ? AND expires_at >= ? AND (unique_amount = ? OR base_amount = ?)`,
-      ).all(shopId, now, now - s.lateMinutes * MIN, amount, amount) as Invoice[];
+         AND expires_at <= ? AND expires_at >= ? AND (unique_amount = ? OR base_amount = ?) AND created_at <= ?`,
+      ).all(shopId, now, now - s.lateMinutes * MIN, amount, amount, createdBefore) as Invoice[];
       if (late.length) {
         return setResult({ ...r, result: "late", invoiceIds: late.map((i) => i.id) }, late.length === 1 ? late[0].id : null);
       }

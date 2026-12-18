@@ -16,8 +16,8 @@ async function setup() {
   });
   const core = new Core(openDb(":memory:"));
   const paid: number[] = [];
-  const notifier = { paid: async (i: { id: number }) => { paid.push(i.id); }, forgetShopApi: () => {} } as any;
-  const userbots = { disconnect: async () => {}, stop: async () => {}, cancelLogin: async () => {} } as any;
+  const notifier = { paid: async (i: { id: number }) => { paid.push(i.id); }, forgetShopApi: () => {}, toSuper: async () => {} } as any;
+  const userbots = { disconnect: async () => {}, stop: async () => {}, cancelLogin: async () => {}, sendCode: async () => {} } as any;
   const app = await createApi(core, userbots, () => notifier);
   const as = (id: number) => ({ "x-init-data": signInitDataForTest(TOKEN, { id, first_name: "U" + id }, Math.floor(Date.now() / 1000)) });
   const call = async (id: number, method: string, url: string, payload?: object) => {
@@ -98,5 +98,20 @@ describe("Mini App API", () => {
     await call(10, "POST", "/api/shop", { title: "A do'kon", acceptTerms: true });
     expect((await call(10, "PATCH", "/api/shop", { customRegex: "(\\d+" })).status).toBe(400);
     expect((await call(10, "PATCH", "/api/shop", { customRegex: "(?<amount>\\d+)" })).body.customRegex).toBe("(?<amount>\\d+)");
+  });
+
+  it("/health avtorizatsiyasiz ishlaydi", async () => {
+    const { app } = await setup();
+    const r = await app.inject({ url: "/health" });
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toEqual({ ok: true });
+  });
+
+  it("kod so'rash soatiga 5 marta bilan cheklangan", async () => {
+    const { call } = await setup();
+    await call(10, "POST", "/api/shop", { title: "A do'kon", acceptTerms: true });
+    for (let i = 0; i < 5; i++) expect((await call(10, "POST", "/api/userbot/send-code", { phone: "+998901234567" })).status).toBe(200);
+    const r = await call(10, "POST", "/api/userbot/send-code", { phone: "+998901234567" });
+    expect(r.status).toBe(429);
   });
 });

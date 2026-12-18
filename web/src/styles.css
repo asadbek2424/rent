@@ -244,44 +244,42 @@ pre.raw { white-space: pre-wrap; word-break: break-word; font-size: 12.5px; line
 .timer { font-size: 34px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .splash { min-height: 70vh; display: grid; place-items: center; text-align: center; color: var(--muted); }
 
-/* ---------- kirish (onboarding) ---------- */
-.ob-hero { position: relative; overflow: hidden; padding: 18px 16px 16px; margin-bottom: 18px; }
+/* ---------- kirish (onboarding) — bitta ekranga sig'adigan ixcham ---------- */
+.app:has(.ob) { padding-top: 10px; padding-bottom: 20px; }
+.ob-hero { position: relative; overflow: hidden; padding: 12px 12px 12px; margin-bottom: 10px; }
 .ob-hero::after {
-  content: ""; position: absolute; right: -40px; bottom: 40px; width: 220px; height: 120px; pointer-events: none;
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 22%, transparent), transparent);
+  content: ""; position: absolute; right: -40px; top: 10px; width: 200px; height: 110px; pointer-events: none;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 18%, transparent), transparent);
 }
-.ob-hero-main { display: grid; grid-template-columns: 128px 1fr; gap: 10px; align-items: center; position: relative; z-index: 1; }
-.ob-art { width: 128px; height: 120px; }
-.ob-title { font-size: 21px; line-height: 1.22; font-weight: 800; margin: 0; letter-spacing: -0.005em; }
+.ob-hero-main { display: grid; grid-template-columns: 92px 1fr; gap: 8px; align-items: center; position: relative; z-index: 1; }
+.ob-art { width: 92px; height: 86px; }
+.ob-title { font-size: 17.5px; line-height: 1.22; font-weight: 800; margin: 0; }
 .ob-title span { color: var(--accent); }
-.ob-sub { margin: 8px 0 0; color: var(--muted); font-size: 13.5px; line-height: 1.45; }
+.ob-sub { margin: 5px 0 0; color: var(--muted); font-size: 12.5px; line-height: 1.4; }
 .ob-offer {
-  position: relative; z-index: 1; display: grid; grid-template-columns: 1fr 1fr; margin-top: 16px;
-  border: 1px solid var(--line-2); border-radius: 18px; background: color-mix(in srgb, var(--bg-0) 35%, transparent);
+  position: relative; z-index: 1; display: grid; grid-template-columns: auto 1fr; margin-top: 10px;
+  border: 1px solid var(--line-2); border-radius: 14px; background: color-mix(in srgb, var(--bg-0) 35%, transparent);
 }
 :root[data-theme="light"] .ob-offer { background: #f2f8f5; }
-.ob-offer > div { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 14px 10px; }
-.ob-offer > div + div { border-left: 1px solid var(--line-2); }
-.ob-offer b { font-size: 17px; font-weight: 800; }
-.ob-offer span { display: flex; flex-direction: column; line-height: 1.2; }
-.ob-offer small { color: var(--muted); font-size: 12.5px; }
-.ob-sec { display: flex; align-items: center; gap: 10px; margin: 2px 4px 12px; color: var(--accent); }
-.ob-sec h2 { margin: 0; font-size: 19px; font-weight: 800; color: var(--text); }
-.input-ic { position: relative; }
-.input-ic > svg { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
-.input-ic .input { padding-left: 46px; }
-.ob-feat { align-items: flex-start; }
+.ob-offer > div { display: flex; align-items: center; justify-content: center; gap: 7px; padding: 9px 12px; font-size: 14px; white-space: nowrap; }
+.ob-offer > div + div { border-left: 1px solid var(--line-2); color: var(--muted); }
+.ob-offer > div + div b { color: var(--text); }
+.ob-offer b { font-weight: 800; }
+.ob-form { padding: 12px; margin-bottom: 10px; }
+.ob-label { display: flex; align-items: center; gap: 7px; font-weight: 700; margin: 0 2px 8px; color: var(--text); }
+.ob-label svg { color: var(--accent); }
+.ob-form .input { padding: 12px 13px; font-size: 15.5px; }
+.ob-feats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; margin-top: 12px; }
+.ob-feat { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 600; line-height: 1.25; }
 .ob-feat-ic {
-  width: 46px; height: 46px; border-radius: 14px; flex: none; display: grid; place-items: center; color: var(--accent);
+  width: 30px; height: 30px; border-radius: 9px; flex: none; display: grid; place-items: center; color: var(--accent);
   background: color-mix(in srgb, var(--accent) 10%, transparent); border: 1px solid var(--line-2);
 }
-.ob-feat-title { font-weight: 800; margin-bottom: 3px; }
-.ob-check { margin: 6px 4px 14px; }
+.ob-check { margin: 4px 4px 10px; font-size: 14px; }
 .ob-terms-link { background: none; border: 0; padding: 0; font: inherit; font-weight: 700; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
-.ob-terms ul { margin: 0 0 6px; padding-left: 18px; font-size: 13.5px; line-height: 1.5; color: var(--muted); }
-.ob-terms li + li { margin-top: 8px; }
-.ob-cta { min-height: 60px; font-size: 18px; border-radius: 20px; gap: 12px; }
-@media (max-width: 360px) {
-  .ob-hero-main { grid-template-columns: 1fr; }
-  .ob-art { margin: 0 auto; }
-}
+.ob-terms { padding: 12px 14px; }
+.ob-terms ul { margin: 0 0 6px; padding-left: 18px; font-size: 13px; line-height: 1.45; color: var(--muted); }
+.ob-terms li + li { margin-top: 6px; }
+.ob-cta { min-height: 52px; font-size: 16.5px; border-radius: 16px; gap: 10px; }
+.ob-why { margin: 6px 0 0; font-size: 12.5px; }
+@media (max-width: 340px) { .ob-feats { grid-template-columns: 1fr; } }

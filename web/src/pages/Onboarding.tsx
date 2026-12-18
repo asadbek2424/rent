@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ArrowRight, ChevronDown, Gift, Layers, Lock, ShieldCheck, Store, Zap } from "lucide-react";
 import { api, fmtSum, type Me } from "../api";
-import { BrandMark, Err, useAction } from "../ui";
+import { Err, useAction } from "../ui";
 
 /** Bank kartasi → Telegram → tasdiq: tizim nima qilishining surati */
 function HeroArt() {
@@ -62,10 +62,10 @@ function HeroArt() {
 }
 
 const FEATURES = [
-  { icon: <ShieldCheck size={22} />, title: "Faqat bank xabarlarini o'qiydi", text: "Boshqa chatlar o'qilmaydi va saqlanmaydi." },
-  { icon: <Lock size={22} />, title: "Xavfsiz ulanish", text: "Akkaunt sessiyasi va bot tokeni shifrlangan holda saqlanadi." },
-  { icon: <Layers size={22} />, title: "CardXabar va HUMOcard bilan ishlaydi", text: "Ulangan akkauntga kelgan kirim xabarlaridan summa va kartani o'qiydi." },
-  { icon: <Zap size={22} />, title: "Avtomatik tasdiqlash", text: "Pul tushishi bilan buyurtma tasdiqlanadi, mijoz xabar oladi." },
+  { icon: <ShieldCheck size={18} />, title: "Faqat bank xabarlari o'qiladi" },
+  { icon: <Lock size={18} />, title: "Sessiya shifrlangan" },
+  { icon: <Layers size={18} />, title: "CardXabar va HUMOcard" },
+  { icon: <Zap size={18} />, title: "Darhol avto-tasdiq" },
 ];
 
 export function Onboarding({ me, onDone }: { me: Me; onDone: () => void }) {
@@ -80,53 +80,30 @@ export function Onboarding({ me, onDone }: { me: Me; onDone: () => void }) {
   });
 
   return (
-    <>
-      <header className="top">
-        <div className="brand">
-          <BrandMark />
-          <div className="brand-name">AVTO TO'LOV</div>
-        </div>
-      </header>
-
+    <div className="ob">
       <section className="glass ob-hero">
         <div className="ob-hero-main">
           <HeroArt />
           <div>
             <h1 className="ob-title">Kartaga tushgan pul — buyurtma <span>avtomatik tasdiqlanadi</span></h1>
-            <p className="ob-sub">Mijoz pul o'tkazadi → bank xabari keladi → Avto to'lov uni o'qib, buyurtmani tasdiqlaydi.</p>
+            <p className="ob-sub">Mijoz to'laydi, biz bank xabarini o'qib buyurtmani tasdiqlaymiz.</p>
           </div>
         </div>
         <div className="ob-offer">
-          <div><Zap size={24} color="var(--warn)" fill="color-mix(in srgb, var(--warn) 30%, transparent)" /><b>{me.config.trialDays} kun bepul</b></div>
-          <div>
-            <Gift size={26} color="var(--accent)" />
-            <span><small>Keyin oyiga</small><b>{fmtSum(me.config.subPrice)} so'm</b></span>
-          </div>
+          <div><Zap size={18} color="var(--warn)" fill="color-mix(in srgb, var(--warn) 30%, transparent)" /><b>{me.config.trialDays} kun bepul</b></div>
+          <div><Gift size={18} color="var(--accent)" /><span>keyin <b>{fmtSum(me.config.subPrice)}</b> so'm/oy</span></div>
         </div>
       </section>
 
-      <div className="ob-sec"><Store size={24} /><h2>Do'kon ochish</h2></div>
-
-      <div className="glass panel">
-        <div className="field">
-          <label htmlFor="nm">Do'kon nomi — mijozga ko'rinadi</label>
-          <div className="input-ic">
-            <Store size={20} />
-            <input id="nm" className="input" value={title} onChange={(e) => setTitle(e.target.value)}
-              placeholder="Masalan: RentaGift" maxLength={64} autoComplete="organization" />
-          </div>
-        </div>
-      </div>
-
-      <div className="glass panel">
-        <div className="list">
+      <div className="glass ob-form">
+        <label htmlFor="nm" className="ob-label"><Store size={18} />Do'kon nomi</label>
+        <input id="nm" className="input" value={title} onChange={(e) => setTitle(e.target.value)}
+          placeholder="Masalan: RentaGift — mijozga ko'rinadi" maxLength={64} autoComplete="organization" />
+        <div className="ob-feats">
           {FEATURES.map((f) => (
-            <div className="item ob-feat" key={f.title}>
+            <div className="ob-feat" key={f.title}>
               <span className="ob-feat-ic">{f.icon}</span>
-              <div className="item-main">
-                <div className="ob-feat-title">{f.title}</div>
-                <div className="hint m0">{f.text}</div>
-              </div>
+              <span>{f.title}</span>
             </div>
           ))}
         </div>
@@ -145,7 +122,7 @@ export function Onboarding({ me, onDone }: { me: Me; onDone: () => void }) {
       {showTerms && (
         <div className="glass panel ob-terms">
           <ul>
-            <li>Siz ulagan Telegram akkauntdan faqat {me.config.bankBots.map((b) => "@" + b).join(" va ")} botlaridan kelgan kirim xabarlari o'qiladi. Akkaunt nomidan hech narsa yuborilmaydi.</li>
+            <li>Siz ulagan Telegram akkauntdan faqat {me.config.bankBots.map((b) => "@" + b).join(" va ")} botlaridan kelgan kirim xabarlari o'qiladi. Boshqa chatlar o'qilmaydi va saqlanmaydi, akkaunt nomidan hech narsa yuborilmaydi.</li>
             <li>Akkaunt sessiyasi va bot tokeni shifrlangan holda saqlanadi, 2FA parol saqlanmaydi. «Uzish» yoki «Do'konni o'chirish» bosilsa, sessiyadan chiqiladi va ma'lumot o'chiriladi.</li>
             <li>Shaxsiy emas, bank boti ulangan alohida akkaunt ulashni tavsiya qilamiz: Telegram userbot ishlatgan akkauntlarni cheklashi mumkin.</li>
             <li>Faqat aniq bitta buyurtmaga mos to'lov avtomatik tasdiqlanadi. Shubhali to'lovlar sizga tekshirish uchun yuboriladi.</li>
@@ -157,13 +134,13 @@ export function Onboarding({ me, onDone }: { me: Me; onDone: () => void }) {
 
       <Err msg={error} />
       <button className="btn primary block ob-cta" disabled={busy || title.trim().length < 3 || !terms} onClick={create}>
-        <Store size={22} />{busy ? "Ochilmoqda…" : "Do'kon ochish"}<ArrowRight size={22} />
+        <Store size={20} />{busy ? "Ochilmoqda…" : "Do'kon ochish"}<ArrowRight size={20} />
       </button>
       {!busy && (title.trim().length < 3 || !terms) && (
-        <p className="hint center" style={{ marginTop: 10 }}>
+        <p className="hint center ob-why">
           {title.trim().length < 3 ? "Do'kon nomini yozing (kamida 3 harf)" : "Davom etish uchun shartlarni qabul qiling"}
         </p>
       )}
-    </>
+    </div>
   );
 }

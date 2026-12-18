@@ -1,4 +1,7 @@
 FROM node:22-slim AS build
+# better-sqlite3 ni manbadan yig'ish uchun (tayyor binar topilmasa)
+RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ \
+    && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY server/package*.json server/
 COPY web/package*.json web/
